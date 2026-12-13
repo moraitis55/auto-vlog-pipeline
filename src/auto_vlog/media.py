@@ -96,6 +96,19 @@ def video_stream(meta: dict) -> dict | None:
     return None
 
 
+def has_audio_stream(meta: dict | None) -> bool:
+    """Return True if ffprobe metadata contains at least one audio stream."""
+    if not meta:
+        return False
+    return any(stream.get("codec_type") == "audio" for stream in meta.get("streams", []))
+
+
+def ffmpeg_has_libass() -> bool:
+    """Return True if the discovered ffmpeg binary supports the `ass`/`subtitles` filter."""
+    ffmpeg = find_ffmpeg()
+    return bool(ffmpeg and _has_ass_filter(ffmpeg))
+
+
 def display_dimensions(vstream: dict) -> tuple[int, int]:
     """Apply display matrix / legacy rotation metadata to return displayed (width, height)."""
     width = int(vstream.get("width", 0))

@@ -21,7 +21,7 @@ director:
 
 narration:
   engine: "kokoro"
-  voice: "am_michael"
+  voice: "bm_daniel"
   speed: 1.0
   whisper_model: "base"
 
