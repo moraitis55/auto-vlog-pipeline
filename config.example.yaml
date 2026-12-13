@@ -1,0 +1,40 @@
+# Copy to config.yaml to customize pipeline behavior per trip or project.
+# All paths are relative to the day folder or overridden via CLI flags.
+
+ingest:
+  min_clip_duration_sec: 1.5
+  min_sharpness_score: 50.0
+  keyframes_per_scene: 2
+  video_extensions: [".mp4", ".mov", ".m4v"]
+
+geofence:
+  cluster_radius_meters: 150.0
+  gpx_max_time_diff_sec: 300
+  notes_filename: "notes.txt"
+
+director:
+  provider: "gemini"          # gemini | openai
+  model: "gemini-2.5-flash"
+  target_format: "shorts"     # shorts (9:16) | vlog (16:9)
+  target_duration_sec: 75
+  language: "en"
+
+narration:
+  engine: "kokoro"
+  voice: "am_michael"
+  speed: 1.0
+  whisper_model: "base"
+
+render:
+  encoder: "auto"             # auto (h264_videotoolbox on macOS, libx264 on Linux) | h264_videotoolbox | libx264
+  fps: 30
+  crf: 20
+  ducking_threshold_db: -24.0
+  ducking_ratio: 6.0
+  burn_captions: true
+  location_overlays: true
+
+publish:
+  enabled: false              # Dry-run by default until OAuth is configured
+  privacy_status: "unlisted"
+  notify_telegram: true

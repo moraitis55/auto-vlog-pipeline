@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "auto-vlog-pipeline"
+version = "0.1.0"
+description = "Local-first, cloud-ready geo-aware AI travel vlog editing pipeline."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "rich>=13.7",
+]
+
+[project.optional-dependencies]
+# Stage-specific extras so local/cloud environments only install what they need
+ingest = [
+    "opencv-python-headless>=4.9,<5",
+    "scenedetect>=0.6.4",
+]
+geofence = [
+    "gpxpy>=1.6",
+    "httpx>=0.27",
+]
+director = [
+    "google-genai>=1.0",
+]
+narration = [
+    "kokoro>=0.9",
+    "faster-whisper>=1.0",
+    "soundfile>=0.12",
+]
+publish = [
+    "google-api-python-client>=2.140",
+    "google-auth-oauthlib>=1.2",
+    "httpx>=0.27",
+]
+dev = [
+    "pytest>=8.2",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+auto-vlog = "auto_vlog.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/auto_vlog"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.uv]
+constraint-dependencies = ["opencv-python<5", "opencv-python-headless<5"]

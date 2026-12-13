@@ -1,9 +1,33 @@
+# Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & local config
 .env
+config.yaml
+client_secret*.json
+token.json
+
+# Pipeline working directories & media assets
+.auto_vlog_cache/
+runs/
+data/
 *.mp4
 *.mov
+*.MP4
+*.MOV
 *.wav
 *.mp3
+*.srt
+*.ass
+*.gpx
+
+# OS
+.DS_Store
 output/
