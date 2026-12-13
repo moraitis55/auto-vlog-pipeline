@@ -57,6 +57,13 @@ class IngestManifest(BaseModel):
 # --- Stage 2: Geofencing & Location Intelligence ---
 
 
+class PlaceCandidate(BaseModel):
+    name: str
+    primary_type: str | None = None
+    place_id: str | None = None
+    google_maps_url: str | None = None
+
+
 class LocationStop(BaseModel):
     stop_id: str
     name: str
@@ -67,6 +74,7 @@ class LocationStop(BaseModel):
     center: GPSCoordinate | None = None
     source: Literal["exif", "gpx", "notes", "unknown"] = "unknown"
     clip_ids: list[str] = Field(default_factory=list)
+    nearby_candidates: list[PlaceCandidate] = Field(default_factory=list)
     user_notes: str | None = None
 
 
