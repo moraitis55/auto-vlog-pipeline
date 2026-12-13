@@ -1,11 +1,19 @@
-"""Stage 4: Local CPU voiceover (Kokoro 82M) + word-level captions (faster-whisper)."""
+"""Stage 4: Local CPU voiceover (Kokoro 82M) + word-level captions (faster-whisper).
+
+Supports per-shot synced narration when StoryboardShot.narration_text is populated,
+placing each shot's voiceover and word-level captions onto the exact timeline offset
+where that scene plays (with graceful fallback to full_narration_script).
+"""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
+
+import numpy as np
 
 from auto_vlog.config import NarrationConfig
 from auto_vlog.schemas import NarrationAsset, Storyboard
@@ -19,6 +27,8 @@ from auto_vlog.stages.base import (
 
 KOKORO_SAMPLE_RATE = 24_000
 CHUNK_PAUSE_SEC = 0.15
+SHOT_LEAD_IN_SEC = 0.20
+MIN_INTER_SHOT_GAP_SEC = 0.25
 
 
 @dataclass(frozen=True)
@@ -52,6 +62,26 @@ def lang_code_for_voice(voice: str) -> str:
     return "a"
 
 
+def _synthesize_with_pipeline(
+    pipeline: Any,
+    text: str,
+    voice: str,
+    speed: float,
+) -> np.ndarray:
+    pause = np.zeros(int(KOKORO_SAMPLE_RATE * CHUNK_PAUSE_SEC), dtype=np.float32)
+    chunks: list[np.ndarray] = []
+    for _graphemes, _phonemes, audio in pipeline(text.strip(), voice=voice, speed=speed):
+        if audio is None:
+            continue
+        arr = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if arr.size > 0:
+            chunks.append(arr)
+            chunks.append(pause)
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks[:-1])
+
+
 def synthesize_kokoro_wav(
     script: str,
     out_wav: Path,
@@ -59,7 +89,6 @@ def synthesize_kokoro_wav(
     speed: float = 1.0,
 ) -> float:
     """Synthesize script to a 24kHz mono WAV using Kokoro 82M on CPU; return duration_sec."""
-    import numpy as np
     import soundfile as sf
     from kokoro import KPipeline
 
@@ -67,42 +96,58 @@ def synthesize_kokoro_wav(
     if not text:
         raise ValueError("Cannot synthesize empty narration script.")
 
-    pipeline = KPipeline(lang_code=lang_code_for_voice(voice))
-    pause = np.zeros(int(KOKORO_SAMPLE_RATE * CHUNK_PAUSE_SEC), dtype=np.float32)
-
-    chunks: list[np.ndarray] = []
-    for _graphemes, _phonemes, audio in pipeline(text, voice=voice, speed=speed):
-        if audio is None:
-            continue
-        arr = np.asarray(audio, dtype=np.float32).reshape(-1)
-        if arr.size > 0:
-            chunks.append(arr)
-            chunks.append(pause)
-
-    if not chunks:
+    pipeline = KPipeline(lang_code=lang_code_for_voice(voice), repo_id="hexgrad/Kokoro-82M")
+    full_audio = _synthesize_with_pipeline(pipeline, text, voice=voice, speed=speed)
+    if full_audio.size == 0:
         raise RuntimeError("Kokoro produced no audio chunks for the narration script.")
 
-    # Trim trailing silence pad
-    full_audio = np.concatenate(chunks[:-1])
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out_wav), full_audio, KOKORO_SAMPLE_RATE)
     return round(float(full_audio.size) / KOKORO_SAMPLE_RATE, 3)
 
 
-def _load_wav_16k_mono(wav_path: Path) -> object:
-    """Read a WAV file with soundfile and resample to 16 kHz float32 mono for Whisper."""
-    import numpy as np
-    import soundfile as sf
-
-    audio, sample_rate = sf.read(str(wav_path), dtype="float32", always_2d=False)
+def _resample_to_16k_mono(audio: np.ndarray, sample_rate: int) -> np.ndarray:
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     if sample_rate == 16_000 or audio.size == 0:
-        return audio
+        return audio.astype(np.float32, copy=False)
     target_len = max(1, round(audio.size * 16_000 / sample_rate))
     src_x = np.linspace(0.0, 1.0, num=audio.size, endpoint=False)
     dst_x = np.linspace(0.0, 1.0, num=target_len, endpoint=False)
     return np.interp(dst_x, src_x, audio).astype(np.float32)
+
+
+def _load_wav_16k_mono(wav_path: Path) -> np.ndarray:
+    """Read a WAV file with soundfile and resample to 16 kHz float32 mono for Whisper."""
+    import soundfile as sf
+
+    audio, sample_rate = sf.read(str(wav_path), dtype="float32", always_2d=False)
+    return _resample_to_16k_mono(np.asarray(audio, dtype=np.float32), int(sample_rate))
+
+
+def _transcribe_array_with_model(
+    model: Any,
+    audio_16k: np.ndarray,
+    language: str,
+) -> list[CaptionWord]:
+    if audio_16k.size == 0:
+        return []
+    segments, _info = model.transcribe(
+        audio_16k,
+        language=language,
+        word_timestamps=True,
+        vad_filter=False,
+    )
+    words: list[CaptionWord] = []
+    for seg in segments:
+        for w in seg.words or []:
+            token = (w.word or "").strip()
+            if not token:
+                continue
+            start = max(0.0, float(w.start))
+            end = max(start + 0.04, float(w.end))
+            words.append(CaptionWord(text=token, start_sec=round(start, 3), end_sec=round(end, 3)))
+    return words
 
 
 def transcribe_word_timestamps(
@@ -114,24 +159,104 @@ def transcribe_word_timestamps(
     from faster_whisper import WhisperModel
 
     model = WhisperModel(whisper_model, device="cpu", compute_type="int8")
-    audio_16k = _load_wav_16k_mono(wav_path)
-    segments, _info = model.transcribe(
-        audio_16k,
-        language=language,
-        word_timestamps=True,
-        vad_filter=False,
-    )
+    return _transcribe_array_with_model(model, _load_wav_16k_mono(wav_path), language=language)
 
-    words: list[CaptionWord] = []
-    for seg in segments:
-        for w in seg.words or []:
-            token = (w.word or "").strip()
-            if not token:
-                continue
-            start = max(0.0, float(w.start))
-            end = max(start + 0.04, float(w.end))
-            words.append(CaptionWord(text=token, start_sec=round(start, 3), end_sec=round(end, 3)))
-    return words
+
+def assemble_synced_audio_canvas(
+    placements: list[tuple[float, np.ndarray]],
+    total_video_dur: float,
+    sample_rate: int = KOKORO_SAMPLE_RATE,
+) -> tuple[np.ndarray, float]:
+    """Place (start_sec, audio_array) clips onto a single silent timeline canvas."""
+    max_end = max(
+        [total_video_dur]
+        + [start + (arr.size / sample_rate) for start, arr in placements if arr.size > 0]
+    )
+    total_samples = max(1, math.ceil(max_end * sample_rate))
+    canvas = np.zeros(total_samples, dtype=np.float32)
+
+    for start_sec, arr in placements:
+        if arr.size == 0:
+            continue
+        idx = max(0, round(start_sec * sample_rate))
+        end_idx = idx + arr.size
+        if end_idx > canvas.size:
+            canvas = np.pad(canvas, (0, end_idx - canvas.size))
+        canvas[idx:end_idx] += arr
+
+    peak = float(np.max(np.abs(canvas))) if canvas.size else 0.0
+    if peak > 1.0:
+        canvas = canvas / peak
+    return canvas, round(float(canvas.size) / sample_rate, 3)
+
+
+def _run_per_shot_synced(
+    storyboard: Storyboard,
+    wav_path: Path,
+    cfg: NarrationConfig,
+    language: str,
+    synthesize_shot_fn: Callable[[str], np.ndarray] | None = None,
+    transcribe_shot_fn: Callable[[np.ndarray], list[CaptionWord]] | None = None,
+) -> tuple[float, list[CaptionWord]]:
+    """Synthesize each shot's narration_text and align it to that shot's exact timeline start."""
+    import soundfile as sf
+
+    if synthesize_shot_fn is None:
+        from kokoro import KPipeline
+
+        pipeline = KPipeline(lang_code=lang_code_for_voice(cfg.voice), repo_id="hexgrad/Kokoro-82M")
+
+        def _synth(text: str) -> np.ndarray:
+            return _synthesize_with_pipeline(pipeline, text, voice=cfg.voice, speed=cfg.speed)
+
+        synthesize_shot_fn = _synth
+
+    if transcribe_shot_fn is None:
+        from faster_whisper import WhisperModel
+
+        whisper = WhisperModel(cfg.whisper_model, device="cpu", compute_type="int8")
+
+        def _trans(arr_24k: np.ndarray) -> list[CaptionWord]:
+            return _transcribe_array_with_model(
+                whisper,
+                _resample_to_16k_mono(arr_24k, KOKORO_SAMPLE_RATE),
+                language=language,
+            )
+
+        transcribe_shot_fn = _trans
+
+    placements: list[tuple[float, np.ndarray]] = []
+    all_words: list[CaptionWord] = []
+    shot_cursor = 0.0
+    prev_audio_end = -MIN_INTER_SHOT_GAP_SEC
+
+    for shot in storyboard.shots:
+        shot_dur = max(0.05, shot.end_sec - shot.start_sec)
+        text = (shot.narration_text or "").strip()
+
+        if text:
+            arr = synthesize_shot_fn(text)
+            if arr.size > 0:
+                lead = min(SHOT_LEAD_IN_SEC, shot_dur * 0.15)
+                place_start = max(shot_cursor + lead, prev_audio_end + MIN_INTER_SHOT_GAP_SEC)
+                placements.append((place_start, arr))
+
+                for w in transcribe_shot_fn(arr):
+                    all_words.append(
+                        CaptionWord(
+                            text=w.text,
+                            start_sec=round(place_start + w.start_sec, 3),
+                            end_sec=round(place_start + w.end_sec, 3),
+                        )
+                    )
+                prev_audio_end = place_start + (arr.size / KOKORO_SAMPLE_RATE)
+
+        shot_cursor += shot_dur
+
+    canvas, duration_sec = assemble_synced_audio_canvas(placements, total_video_dur=shot_cursor)
+    wav_path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(wav_path), canvas, KOKORO_SAMPLE_RATE)
+    return duration_sec, all_words
 
 
 def group_caption_words(
@@ -248,17 +373,34 @@ def run_narration(
     cfg: NarrationConfig,
     *,
     language: str = "en",
-    synthesize_fn: Callable[[str, Path, str, float], float] = synthesize_kokoro_wav,
-    transcribe_fn: Callable[[Path, str, str], list[CaptionWord]] = transcribe_word_timestamps,
+    synthesize_fn: Callable[[str, Path, str, float], float] | None = None,
+    transcribe_fn: Callable[[Path, str, str], list[CaptionWord]] | None = None,
+    synthesize_shot_fn: Callable[[str], np.ndarray] | None = None,
+    transcribe_shot_fn: Callable[[np.ndarray], list[CaptionWord]] | None = None,
 ) -> NarrationAsset:
-    """Synthesize narration WAV and generate synced .srt/.ass captions."""
+    """Synthesize narration WAV (per-shot synced when available) and generate .srt/.ass captions."""
     paths.ensure_dirs()
     wav_path = paths.audio_dir / "narration.wav"
     srt_path = paths.audio_dir / "captions.srt"
     ass_path = paths.audio_dir / "captions.ass"
 
-    duration_sec = synthesize_fn(storyboard.full_narration_script, wav_path, cfg.voice, cfg.speed)
-    words = transcribe_fn(wav_path, cfg.whisper_model, language)
+    has_shot_narration = any((s.narration_text or "").strip() for s in storyboard.shots)
+    use_per_shot = has_shot_narration and synthesize_fn is None and transcribe_fn is None
+
+    if use_per_shot:
+        duration_sec, words = _run_per_shot_synced(
+            storyboard=storyboard,
+            wav_path=wav_path,
+            cfg=cfg,
+            language=language,
+            synthesize_shot_fn=synthesize_shot_fn,
+            transcribe_shot_fn=transcribe_shot_fn,
+        )
+    else:
+        synth = synthesize_fn or synthesize_kokoro_wav
+        trans = transcribe_fn or transcribe_word_timestamps
+        duration_sec = synth(storyboard.full_narration_script, wav_path, cfg.voice, cfg.speed)
+        words = trans(wav_path, cfg.whisper_model, language)
 
     max_words = 4 if storyboard.target_format == "shorts" else 8
     lines = group_caption_words(words, max_words_per_line=max_words)
