@@ -14,7 +14,7 @@ geofence:
 
 director:
   provider: "gemini"          # gemini | openai
-  model: "gemini-2.5-flash"
+  model: "gemini-3.5-flash-lite"
   target_format: "shorts"     # shorts (9:16) | vlog (16:9)
   target_duration_sec: 75
   language: "en"

@@ -26,7 +26,7 @@ class GeofenceConfig(BaseModel):
 
 class DirectorConfig(BaseModel):
     provider: Literal["gemini", "openai"] = "gemini"
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.5-flash-lite"
     target_format: Literal["shorts", "vlog"] = "shorts"
     target_duration_sec: int = 75
     language: str = "en"
