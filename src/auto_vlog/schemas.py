@@ -110,6 +110,7 @@ class Storyboard(BaseModel):
     schema_version: str = "1.0"
     day_id: str
     target_format: Literal["shorts", "vlog"] = "shorts"
+    music_mood: Literal["chill", "upbeat", "cinematic", "lofi", "ambient"] = "chill"
     full_narration_script: str
     shots: list[StoryboardShot] = Field(default_factory=list)
     youtube: YouTubeMetadata

@@ -45,6 +45,8 @@ class RenderConfig(BaseModel):
     crf: int = 20
     ducking_threshold_db: float = -24.0
     ducking_ratio: float = 6.0
+    music_dir: Path | None = Path("music")
+    bgm_volume: float = 0.18
     burn_captions: bool = True
     location_overlays: bool = True
 

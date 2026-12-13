@@ -19,6 +19,7 @@ from auto_vlog.stages.s05_render import (
     build_combined_ass_overlay,
     build_final_mix_command,
     build_shot_prep_command,
+    resolve_bgm_track,
     run_render,
     status_message_for_progress,
 )
@@ -106,6 +107,55 @@ def test_build_final_mix_command_includes_ducking_apad_and_tpad(tmp_path: Path) 
     assert "apad=whole_dur=8.500" in fc
     assert "sidechaincompress=" in fc
     assert "amix=inputs=2:duration=first" in fc
+
+
+def test_resolve_bgm_track_priority(tmp_path: Path) -> None:
+    day_dir = tmp_path / "day_01"
+    music_dir = tmp_path / "music"
+    (music_dir / "lofi").mkdir(parents=True)
+    (music_dir / "chill").mkdir(parents=True)
+    day_dir.mkdir()
+
+    lofi_track = music_dir / "lofi" / "night_walk.mp3"
+    chill_track = music_dir / "chill" / "sunset.mp3"
+    lofi_track.write_bytes(b"mp3")
+    chill_track.write_bytes(b"mp3")
+
+    # Picks matching mood subfolder
+    assert resolve_bgm_track(
+        input_dir=day_dir, music_dir=music_dir, music_mood="lofi", day_id="day_01"
+    ) == lofi_track
+
+    # Falls back to any track in music_dir if mood folder is empty
+    assert resolve_bgm_track(
+        input_dir=day_dir, music_dir=music_dir, music_mood="cinematic", day_id="day_01"
+    ) in {lofi_track, chill_track}
+
+    # Per-day bgm.mp3 override takes top priority
+    override = day_dir / "bgm.mp3"
+    override.write_bytes(b"mp3")
+    assert resolve_bgm_track(
+        input_dir=day_dir, music_dir=music_dir, music_mood="lofi", day_id="day_01"
+    ) == override
+
+
+def test_build_final_mix_command_with_bgm_fades_and_ducking(tmp_path: Path) -> None:
+    cmd = build_final_mix_command(
+        ffmpeg_bin="/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",
+        concat_list_path=tmp_path / "concat.txt",
+        narration_wav=tmp_path / "narration.wav",
+        total_video_dur=20.0,
+        narration_duration_sec=18.0,
+        cfg=RenderConfig(encoder="h264_videotoolbox", bgm_volume=0.20),
+        output_mp4=tmp_path / "out.mp4",
+        bgm_path=tmp_path / "night_walk.mp3",
+    )
+    assert "-stream_loop" in cmd
+    fc = cmd[cmd.index("-filter_complex") + 1]
+    assert "afade=t=in:st=0:d=1.5" in fc
+    assert "afade=t=out:st=17.500:d=2.5" in fc
+    assert "volume=0.20[bgm]" in fc
+    assert "[bed][vo_sc]sidechaincompress=" in fc
 
 
 def test_status_message_for_progress() -> None:

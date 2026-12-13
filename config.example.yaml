@@ -31,6 +31,8 @@ render:
   crf: 20
   ducking_threshold_db: -24.0
   ducking_ratio: 6.0
+  music_dir: "music"          # local royalty-free library with chill/upbeat/cinematic/lofi/ambient subfolders
+  bgm_volume: 0.18            # subtle background music volume before voiceover ducking
   burn_captions: true
   location_overlays: true
 

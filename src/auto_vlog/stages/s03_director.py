@@ -168,7 +168,10 @@ def build_director_instructions(cfg: DirectorConfig) -> str:
         "6. Write natural, vivid, first-person spoken narration (`full_narration_script`) that "
         "matches what is visibly happening on screen—never invent sights not visible in the "
         "keyframes or mentioned in `notes_txt`. Also populate per-shot `narration_text`.\n"
-        "7. Populate `youtube` with a compelling title, SEO tags, timestamped chapters, and a "
+        "7. Choose `music_mood` from ['chill', 'upbeat', 'cinematic', 'lofi', 'ambient'] to match "
+        "the visual atmosphere and pacing of the footage (e.g., 'lofi'/'chill' for evening walks, "
+        "'upbeat' for busy street markets, 'cinematic' for scenic landmarks).\n"
+        "8. Populate `youtube` with a compelling title, SEO tags, timestamped chapters, and a "
         "description that includes the Google Maps URLs for the stops featured in the video.\n"
     )
 

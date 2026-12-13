@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -219,6 +220,55 @@ def build_shot_prep_command(
     return cmd
 
 
+_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
+
+
+def _list_audio_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return sorted(
+        p
+        for p in directory.iterdir()
+        if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in _AUDIO_EXTENSIONS
+    )
+
+
+def resolve_bgm_track(
+    *,
+    input_dir: Path,
+    music_dir: Path | None,
+    music_mood: str,
+    day_id: str,
+) -> Path | None:
+    """Pick a BGM track: per-day bgm.* override -> music_dir/<mood> -> any track in music_dir."""
+    for stem in ("bgm", "music"):
+        for ext in sorted(_AUDIO_EXTENSIONS):
+            candidate = input_dir / f"{stem}{ext}"
+            if candidate.is_file():
+                return candidate
+
+    if music_dir is None:
+        return None
+    resolved_music_dir = music_dir.expanduser()
+    if not resolved_music_dir.is_dir():
+        return None
+
+    mood_tracks = _list_audio_files(resolved_music_dir / music_mood)
+    pool = mood_tracks
+    if not pool:
+        pool = sorted(
+            p
+            for p in resolved_music_dir.rglob("*")
+            if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in _AUDIO_EXTENSIONS
+        )
+    if not pool:
+        return None
+
+    # Deterministic rotation per day_id so re-renders are reproducible across runs
+    digest = int(hashlib.sha256(day_id.encode("utf-8")).hexdigest(), 16)
+    return pool[digest % len(pool)]
+
+
 def build_final_mix_command(
     *,
     ffmpeg_bin: str,
@@ -229,8 +279,9 @@ def build_final_mix_command(
     cfg: RenderConfig,
     output_mp4: Path,
     overlay_ass: Path | None = None,
+    bgm_path: Path | None = None,
 ) -> list[str]:
-    """Pass 2: Concat normalized 1080p shots + sidechain audio ducking + ASS overlays."""
+    """Pass 2: Concat normalized 1080p shots + optional BGM + sidechain ducking + ASS overlays."""
     cmd: list[str] = [
         ffmpeg_bin,
         "-y",
@@ -243,6 +294,8 @@ def build_final_mix_command(
         "-i",
         str(narration_wav),
     ]
+    if bgm_path is not None:
+        cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
 
     filters: list[str] = []
     video_label = "0:v"
@@ -272,12 +325,30 @@ def build_final_mix_command(
     )
     filters.append(
         f"[0:a]volume=0.45,apad=whole_dur={final_dur:.3f},"
-        f"atrim=duration={final_dur:.3f},asetpts=PTS-STARTPTS[amb];"
-        f"[amb][vo_sc]sidechaincompress=threshold={thresh:.4f}:ratio={cfg.ducking_ratio:.1f}:"
-        f"attack=20:release=350[amb_ducked]"
+        f"atrim=duration={final_dur:.3f},asetpts=PTS-STARTPTS[amb]"
+    )
+
+    bed_label = "amb"
+    if bgm_path is not None:
+        fade_out_start = max(0.0, final_dur - 2.5)
+        fade_out_dur = min(2.5, final_dur)
+        filters.append(
+            f"[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"atrim=duration={final_dur:.3f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:st=0:d=1.5,afade=t=out:st={fade_out_start:.3f}:d={fade_out_dur:.3f},"
+            f"volume={cfg.bgm_volume:.2f}[bgm]"
+        )
+        filters.append(
+            "[amb][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[bed]"
+        )
+        bed_label = "bed"
+
+    filters.append(
+        f"[{bed_label}][vo_sc]sidechaincompress=threshold={thresh:.4f}:ratio={cfg.ducking_ratio:.1f}:"
+        f"attack=20:release=350[bed_ducked]"
     )
     filters.append(
-        "[amb_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
+        "[bed_ducked][vo_mix]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
     )
 
     cmd.extend(["-filter_complex", ";".join(filters)])
@@ -472,7 +543,18 @@ def run_render(
     ]
     concat_list.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
 
-    # Pass 2: Fast concat + sidechain audio ducking + ASS overlays
+    # Pass 2: Fast concat + optional mood-matched BGM + sidechain audio ducking + ASS overlays
+    bgm_path = resolve_bgm_track(
+        input_dir=paths.input_dir,
+        music_dir=cfg.music_dir,
+        music_mood=storyboard.music_mood,
+        day_id=storyboard.day_id,
+    )
+    if bgm_path is not None and exec_fn is None:
+        console.print(
+            f"[cyan]🎵 Background music ({storyboard.music_mood}):[/cyan] {bgm_path.name}"
+        )
+
     output_mp4 = paths.output_dir / f"{storyboard.day_id}.mp4"
     final_cmd = build_final_mix_command(
         ffmpeg_bin=ffmpeg,
@@ -483,6 +565,7 @@ def run_render(
         cfg=cfg,
         output_mp4=output_mp4,
         overlay_ass=overlay_ass,
+        bgm_path=bgm_path,
     )
 
     if exec_fn is not None:
