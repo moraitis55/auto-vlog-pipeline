@@ -167,10 +167,24 @@ def collect_keyframe_attachments(
 def build_director_instructions(cfg: DirectorConfig) -> str:
     """Return the system/editor instructions for the multimodal Vision Director."""
     word_budget = int(cfg.target_duration_sec * 2.4)
+    density_guidance = {
+        "sparse": (
+            "Leave 55-70% of shots SILENT (narration_text: null) as pure cinematic B-roll "
+            "so music and ambient audio lead. Speak only at major location changes or key story beats."
+        ),
+        "balanced": (
+            "Do NOT narrate every single shot. Intentionally leave 35-50% of shots SILENT "
+            "(narration_text: null) as visual B-roll breathers so music and ambient sound can swell. "
+            "Speak mainly when introducing a new place, sharing a note from notes_txt, or highlighting "
+            "a standout visual—avoid narrating obvious filler shots."
+        ),
+        "full": "Populate concise narration_text for most shots to maintain continuous storytelling.",
+    }[cfg.narration_density]
+
     return (
         "You are an expert travel vlog editor and storyteller.\n"
         f"Create a cohesive {cfg.target_format.upper()} storyboard in {cfg.language} "
-        f"targeting ~{cfg.target_duration_sec} seconds (~{word_budget} spoken words).\n\n"
+        f"targeting ~{cfg.target_duration_sec} seconds (~{word_budget} spoken words max).\n\n"
         "STRICT GROUNDING RULES:\n"
         "1. Only use clip_id values that exist in the provided clips list.\n"
         "2. Keep start_sec and end_sec strictly within [0, clip.duration_sec] and pick the "
@@ -182,9 +196,10 @@ def build_director_instructions(cfg: DirectorConfig) -> str:
         "`nearby_candidates`, use that candidate's name as `location_label` instead of an "
         "unrelated nearby shop. If nothing specific matches, use the broader neighborhood/city.\n"
         "5. If `notes_txt` is provided, treat it as highest-priority ground truth.\n"
-        "6. Write natural, vivid, first-person spoken narration (`full_narration_script`) that "
-        "matches what is visibly happening on screen—never invent sights not visible in the "
-        "keyframes or mentioned in `notes_txt`. Also populate per-shot `narration_text`.\n"
+        "6. NARRATION PACING: Write natural, vivid, first-person spoken narration that matches "
+        "what is visibly happening on screen—never invent sights not visible in the keyframes or "
+        f"mentioned in `notes_txt`. {density_guidance} Combine all non-null shot narration lines "
+        "into `full_narration_script`.\n"
         "7. Choose `music_mood` from ['chill', 'upbeat', 'cinematic', 'lofi', 'ambient'] to match "
         "the visual atmosphere and pacing of the footage (e.g., 'lofi'/'chill' for evening walks, "
         "'upbeat' for busy street markets, 'cinematic' for scenic landmarks).\n"

@@ -29,6 +29,7 @@ class DirectorConfig(BaseModel):
     model: str = "gemini-3.5-flash-lite"
     target_format: Literal["shorts", "vlog"] = "shorts"
     target_duration_sec: int = 75
+    narration_density: Literal["sparse", "balanced", "full"] = "balanced"
     language: str = "en"
 
 

@@ -13,6 +13,7 @@ from rich.table import Table
 from auto_vlog import __version__
 from auto_vlog.config import SecretsSettings, load_config
 from auto_vlog.pipeline import STAGE_ORDER, run_pipeline
+from auto_vlog.review import serve_review_ui
 from auto_vlog.stages import ALL_STAGES, StageContext, WorkspacePaths
 
 app = typer.Typer(
@@ -127,6 +128,27 @@ def stage(
         run_pipeline(ctx, from_stage=stage_name, to_stage=stage_name, on_status=_log_status)
     except (ValueError, NotImplementedError, FileNotFoundError) as exc:
         console.print(f"[red]Stage failed:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+
+@app.command()
+def review(
+    input_dir: Annotated[Path, typer.Argument(help="Folder containing raw clips for a single day.")],
+    work_dir: Annotated[Path | None, typer.Option("--work-dir", "-w")] = None,
+    config_path: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    target_format: Annotated[
+        str | None,
+        typer.Option("--format", "-F", help="Select cache folder ('shorts' or 'vlog')."),
+    ] = None,
+    port: Annotated[int, typer.Option("--port", "-p", help="Local web server port.")] = 8765,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Do not auto-open browser.")] = False,
+) -> None:
+    """Open a local visual storyboard editor (video previews, B-roll muting, text editing)."""
+    ctx = _build_context(input_dir, work_dir, config_path, force=False, target_format=target_format)
+    try:
+        serve_review_ui(ctx.paths, port=port, open_browser=not no_open)
+    except FileNotFoundError as exc:
+        console.print(f"[red]Cannot open reviewer:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
 

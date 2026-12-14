@@ -17,6 +17,7 @@ director:
   model: "gemini-3.5-flash-lite"
   target_format: "shorts"     # shorts (9:16) | vlog (16:9)
   target_duration_sec: 75
+  narration_density: "balanced" # sparse (lots of B-roll) | balanced (~50-65% narrated) | full
   language: "en"
 
 narration:
