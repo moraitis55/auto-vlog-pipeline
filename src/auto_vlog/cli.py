@@ -28,20 +28,36 @@ def _build_context(
     work_dir: Path | None,
     config_path: Path | None,
     force: bool,
+    target_format: str | None = None,
 ) -> StageContext:
     resolved_input = input_dir.expanduser().resolve()
     if not resolved_input.exists() or not resolved_input.is_dir():
         console.print(f"[red]Input directory does not exist:[/red] {resolved_input}")
         raise typer.Exit(code=1)
 
+    cfg = load_config(config_path)
+    if target_format is not None:
+        fmt = target_format.lower()
+        if fmt not in {"shorts", "vlog"}:
+            console.print(f"[red]Invalid --format '{target_format}'. Use 'shorts' or 'vlog'.[/red]")
+            raise typer.Exit(code=1)
+        cfg.director.target_format = fmt  # type: ignore[assignment]
+        if fmt == "vlog" and cfg.director.target_duration_sec == 75:
+            cfg.director.target_duration_sec = 180
+
+    default_cache = (
+        f".auto_vlog_cache_{cfg.director.target_format}"
+        if target_format is not None
+        else ".auto_vlog_cache"
+    )
     resolved_work = (
         work_dir.expanduser().resolve()
         if work_dir is not None
-        else resolved_input / ".auto_vlog_cache"
+        else resolved_input / default_cache
     )
     return StageContext(
         paths=WorkspacePaths(input_dir=resolved_input, work_dir=resolved_work),
-        config=load_config(config_path),
+        config=cfg,
         secrets=SecretsSettings(),
         force=force,
     )
@@ -63,6 +79,14 @@ def run(
         Path | None,
         typer.Option("--config", "-c", help="Path to YAML config file."),
     ] = None,
+    target_format: Annotated[
+        str | None,
+        typer.Option(
+            "--format",
+            "-F",
+            help="Override format ('shorts' or 'vlog') and auto-separate cache folder.",
+        ),
+    ] = None,
     from_stage: Annotated[
         str | None,
         typer.Option("--from", help=f"Start at stage ({', '.join(STAGE_ORDER)})."),
@@ -77,7 +101,7 @@ def run(
     ] = False,
 ) -> None:
     """Run the full pipeline (or a slice of stages) on a day's footage folder."""
-    ctx = _build_context(input_dir, work_dir, config_path, force)
+    ctx = _build_context(input_dir, work_dir, config_path, force, target_format=target_format)
     try:
         run_pipeline(ctx, from_stage=from_stage, to_stage=to_stage, on_status=_log_status)
     except (ValueError, NotImplementedError, FileNotFoundError) as exc:
@@ -91,10 +115,14 @@ def stage(
     input_dir: Annotated[Path, typer.Argument(help="Folder containing raw clips for a single day.")],
     work_dir: Annotated[Path | None, typer.Option("--work-dir", "-w")] = None,
     config_path: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    target_format: Annotated[
+        str | None,
+        typer.Option("--format", "-F", help="Override format ('shorts' or 'vlog')."),
+    ] = None,
     force: Annotated[bool, typer.Option("--force", "-f")] = False,
 ) -> None:
     """Run a single pipeline stage."""
-    ctx = _build_context(input_dir, work_dir, config_path, force)
+    ctx = _build_context(input_dir, work_dir, config_path, force, target_format=target_format)
     try:
         run_pipeline(ctx, from_stage=stage_name, to_stage=stage_name, on_status=_log_status)
     except (ValueError, NotImplementedError, FileNotFoundError) as exc:
@@ -137,7 +165,7 @@ def doctor(
     for label, value in (
         ("env:GEMINI_API_KEY", secrets.gemini_api_key),
         ("env:GOOGLE_PLACES_API_KEY", secrets.google_places_api_key),
-        ("env:TELEGRAM_BOT_TOKEN", secrets.telegram_bot_token),
+        ("env:NOTIFY_EMAIL_TO", secrets.notify_email_to),
     ):
         status = "[green]SET[/green]" if value else "[yellow]UNSET[/yellow]"
         table.add_row(label, status, "configured" if value else "set in .env")

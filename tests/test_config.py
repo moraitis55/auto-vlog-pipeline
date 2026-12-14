@@ -5,7 +5,8 @@ from pathlib import Path
 from auto_vlog.config import PipelineConfig, RenderConfig, load_config
 
 
-def test_default_config_loads() -> None:
+def test_default_config_loads(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
     cfg = load_config(None)
     assert isinstance(cfg, PipelineConfig)
     assert cfg.director.target_format == "shorts"

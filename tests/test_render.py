@@ -88,6 +88,24 @@ def test_build_shot_prep_command_uses_hwaccel_and_handles_silent_clip(tmp_path: 
     assert "h264_videotoolbox" in cmd
 
 
+def test_build_shot_prep_command_4k_resolution_and_bitrate(tmp_path: Path) -> None:
+    item = ResolvedShot(
+        shot=StoryboardShot(shot_index=0, clip_id="c1", start_sec=0.0, end_sec=3.0),
+        source_path=tmp_path / "c1.mov",
+        has_audio=True,
+    )
+    cmd = build_shot_prep_command(
+        ffmpeg_bin="/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",
+        item=item,
+        target_format="vlog",
+        cfg=RenderConfig(encoder="h264_videotoolbox", resolution="4k"),
+        out_shot_mp4=tmp_path / "shot_000.mp4",
+    )
+    vf = cmd[cmd.index("-vf") + 1]
+    assert "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160" in vf
+    assert "28M" in cmd
+
+
 def test_build_final_mix_command_includes_ducking_apad_and_tpad(tmp_path: Path) -> None:
     cmd = build_final_mix_command(
         ffmpeg_bin="/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",

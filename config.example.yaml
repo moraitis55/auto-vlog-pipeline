@@ -27,6 +27,7 @@ narration:
 
 render:
   encoder: "auto"             # auto (h264_videotoolbox on macOS, libx264 on Linux) | h264_videotoolbox | libx264
+  resolution: "1080p"         # 1080p (fast/light) | 4k (2160x3840 Shorts / 3840x2160 Vlog)
   fps: 30
   crf: 20
   ducking_threshold_db: -24.0
@@ -37,6 +38,7 @@ render:
   location_overlays: true
 
 publish:
-  enabled: false              # Dry-run by default until OAuth is configured
+  enabled: false              # Dry-run by default until YouTube OAuth is configured
   privacy_status: "unlisted"
-  notify_telegram: true
+  category_id: "19"           # YouTube category 19 = Travel & Events
+  notify_email: true

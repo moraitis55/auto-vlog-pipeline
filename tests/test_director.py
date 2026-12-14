@@ -23,6 +23,7 @@ from auto_vlog.schemas import (
 from auto_vlog.stages.s03_director import (
     build_director_context_payload,
     collect_keyframe_attachments,
+    filter_clips_for_format,
     generate_storyboard_gemini,
     validate_and_sanitize_storyboard,
 )
@@ -86,6 +87,35 @@ def _sample_ingest_and_locations(work_dir: Path) -> tuple[IngestManifest, Locati
         ],
     )
     return ingest, locations
+
+
+def test_filter_clips_for_format_mixed_and_fallback() -> None:
+    vertical = ClipAsset(
+        clip_id="v1",
+        filename="v1.MOV",
+        relative_path="v1.MOV",
+        duration_sec=5.0,
+        width=1080,
+        height=1920,
+        fps=30.0,
+        is_vertical=True,
+    )
+    horizontal = ClipAsset(
+        clip_id="h1",
+        filename="h1.MOV",
+        relative_path="h1.MOV",
+        duration_sec=8.0,
+        width=1920,
+        height=1080,
+        fps=30.0,
+        is_vertical=False,
+    )
+
+    assert [c.clip_id for c in filter_clips_for_format([vertical, horizontal], "shorts")] == ["v1"]
+    assert [c.clip_id for c in filter_clips_for_format([vertical, horizontal], "vlog")] == ["h1"]
+    # Fallback when only one orientation exists
+    assert [c.clip_id for c in filter_clips_for_format([horizontal], "shorts")] == ["h1"]
+    assert [c.clip_id for c in filter_clips_for_format([vertical], "vlog")] == ["v1"]
 
 
 def test_build_director_payload_and_keyframes(tmp_path: Path) -> None:

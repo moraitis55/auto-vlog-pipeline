@@ -63,7 +63,12 @@ def status_message_for_progress(fraction: float) -> str:
     return _PROGRESS_MESSAGES[-1][1]
 
 
-def target_resolution(target_format: Literal["shorts", "vlog"]) -> tuple[int, int]:
+def target_resolution(
+    target_format: Literal["shorts", "vlog"],
+    resolution: Literal["1080p", "4k"] = "1080p",
+) -> tuple[int, int]:
+    if resolution == "4k":
+        return (2160, 3840) if target_format == "shorts" else (3840, 2160)
     return (1080, 1920) if target_format == "shorts" else (1920, 1080)
 
 
@@ -98,7 +103,8 @@ def _escape_ass_text(text: str) -> str:
 def _encoder_args(cfg: RenderConfig) -> list[str]:
     encoder = cfg.resolved_encoder()
     if encoder == "h264_videotoolbox":
-        return ["-c:v", "h264_videotoolbox", "-b:v", "8M", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+        bitrate = "28M" if cfg.resolution == "4k" else "8M"
+        return ["-c:v", "h264_videotoolbox", "-b:v", bitrate, "-allow_sw", "1", "-pix_fmt", "yuv420p"]
     return ["-c:v", "libx264", "-crf", str(cfg.crf), "-preset", "medium", "-pix_fmt", "yuv420p"]
 
 
@@ -179,8 +185,8 @@ def build_shot_prep_command(
     cfg: RenderConfig,
     out_shot_mp4: Path,
 ) -> list[str]:
-    """Pass 1: Hardware-decode and normalize a single 4K/HD shot into a 1080p intermediate."""
-    width, height = target_resolution(target_format)
+    """Pass 1: Hardware-decode and normalize a single shot to the configured target resolution."""
+    width, height = target_resolution(target_format, cfg.resolution)
     s = item.shot.start_sec
     dur = max(0.05, item.shot.end_sec - s)
 

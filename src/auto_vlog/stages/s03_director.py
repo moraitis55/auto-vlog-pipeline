@@ -33,6 +33,16 @@ MAX_KEYFRAMES_TO_SEND = 30
 MIN_SHOT_DURATION_SEC = 0.5
 
 
+def filter_clips_for_format(
+    clips: list[ClipAsset],
+    target_format: str,
+) -> list[ClipAsset]:
+    """Select vertical clips for Shorts and horizontal clips for Vlogs (fallback to all if none match)."""
+    want_vertical = target_format == "shorts"
+    matched = [c for c in clips if c.is_vertical == want_vertical]
+    return matched if matched else clips
+
+
 def select_clip_scenes(clip: ClipAsset) -> list[SceneSegment]:
     """Return accepted scenes for a clip, falling back to the highest-quality scene."""
     accepted = [s for s in clip.scenes if s.accepted]
@@ -82,7 +92,8 @@ def build_director_context_payload(
         )
 
     clips_payload = []
-    for clip in ingest.clips:
+    selected_clips = filter_clips_for_format(ingest.clips, cfg.target_format)
+    for clip in selected_clips:
         stop = stop_by_clip.get(clip.clip_id)
         scenes = select_clip_scenes(clip)
         clips_payload.append(
@@ -121,11 +132,17 @@ def build_director_context_payload(
 def collect_keyframe_attachments(
     ingest: IngestManifest,
     work_dir: Path,
+    target_format: str | None = None,
     max_images: int = MAX_KEYFRAMES_TO_SEND,
 ) -> list[tuple[str, Path]]:
     """Collect (label, path) pairs for representative scene keyframes, capped at max_images."""
+    clips = (
+        filter_clips_for_format(ingest.clips, target_format)
+        if target_format is not None
+        else ingest.clips
+    )
     items: list[tuple[str, Path]] = []
-    for clip in ingest.clips:
+    for clip in clips:
         for scene in select_clip_scenes(clip):
             if not scene.keyframe_paths:
                 continue
@@ -238,7 +255,7 @@ def generate_storyboard_gemini(
 
     genai_client = client or genai.Client(api_key=api_key)
     payload = build_director_context_payload(ingest, locations, cfg)
-    keyframes = collect_keyframe_attachments(ingest, work_dir)
+    keyframes = collect_keyframe_attachments(ingest, work_dir, target_format=cfg.target_format)
 
     contents: list[Any] = [
         build_director_instructions(cfg),

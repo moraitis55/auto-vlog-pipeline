@@ -21,12 +21,14 @@ _DJI_TIMESTAMP_RE = re.compile(r"(\d{14})_(\d+)_", re.IGNORECASE)
 
 
 def discover_video_files(input_dir: Path, extensions: list[str]) -> list[Path]:
-    """Return sorted video files inside input_dir matching extensions (case-insensitive)."""
+    """Return sorted video files inside input_dir (recursively, skipping hidden dirs/files)."""
     allowed = {ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in extensions}
     return sorted(
         path
-        for path in input_dir.iterdir()
-        if path.is_file() and not path.name.startswith(".") and path.suffix.lower() in allowed
+        for path in input_dir.rglob("*")
+        if path.is_file()
+        and path.suffix.lower() in allowed
+        and not any(part.startswith(".") for part in path.relative_to(input_dir).parts)
     )
 
 

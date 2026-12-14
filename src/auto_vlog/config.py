@@ -41,6 +41,7 @@ class NarrationConfig(BaseModel):
 
 class RenderConfig(BaseModel):
     encoder: Literal["auto", "h264_videotoolbox", "libx264"] = "auto"
+    resolution: Literal["1080p", "4k"] = "1080p"
     fps: int = 30
     crf: int = 20
     ducking_threshold_db: float = -24.0
@@ -62,7 +63,8 @@ class RenderConfig(BaseModel):
 class PublishConfig(BaseModel):
     enabled: bool = False
     privacy_status: Literal["unlisted", "private", "public"] = "unlisted"
-    notify_telegram: bool = True
+    category_id: str = "19"  # 19 = Travel & Events
+    notify_email: bool = True
 
 
 class PipelineConfig(BaseModel):
@@ -83,8 +85,7 @@ class SecretsSettings(BaseSettings):
     google_places_api_key: str | None = None
     youtube_client_secrets_path: Path = Path("client_secret.json")
     youtube_token_path: Path = Path("token.json")
-    telegram_bot_token: str | None = None
-    telegram_chat_id: str | None = None
+    notify_email_to: str | None = None
 
 
 def load_config(config_path: Path | None = None) -> PipelineConfig:
