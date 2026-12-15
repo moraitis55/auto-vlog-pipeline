@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Vlog Logger" />
+    <title>Auto-Vlog Metadata Logger</title>
+    <style>
+        /* ==========================================================================
+       DESIGN TOKENS & RESET (100% Offline, System Fonts, High-Contrast Dark UI)
+       ========================================================================== */
+        :root {
+            --bg-base: #0d0f12;
+            --bg-surface: #16191f;
+            --bg-elevated: #1e232b;
+            --bg-input: #111419;
+            --border-subtle: #2a303b;
+            --border-focus: #f59e0b;
+
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+
+            --accent: #f59e0b;
+            /* Amber */
+            --accent-hover: #fbbf24;
+            --accent-soft: rgba(245, 158, 11, 0.16);
+
+            --emerald: #10b981;
+            --emerald-soft: rgba(16, 185, 129, 0.16);
+            --sky: #38bdf8;
+            --sky-soft: rgba(56, 189, 248, 0.16);
+            --rose: #f43f5e;
+            --rose-soft: rgba(244, 63, 94, 0.16);
+
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-pill: 9999px;
+
+            --touch-min: 44px;
+            --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 15px;
+            line-height: 1.45;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Container */
+        .app-shell {
+            max-width: 680px;
+            margin: 0 auto;
+            padding-bottom: 84px;
+        }
+
+        /* ==========================================================================
+       STICKY HEADER & TABS
+       ========================================================================== */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: rgba(13, 15, 18, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 12px 14px 0 14px;
+        }
+
+        .header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 16px;
+            letter-spacing: -0.01em;
+            white-space: nowrap;
+        }
+
+        .brand-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+            flex-shrink: 0;
+        }
+
+        .offline-badge {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--emerald);
+            background: var(--emerald-soft);
+            padding: 3px 8px;
+            border-radius: var(--radius-pill);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .day-bar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .day-select {
+            flex: 1;
+            min-width: 0;
+            height: var(--touch-min);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 0 12px;
+            font-size: 14px;
+            font-weight: 600;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .day-select:focus {
+            border-color: var(--border-focus);
+        }
+
+        .btn-new-day {
+            height: var(--touch-min);
+            padding: 0 14px;
+            background: var(--accent-soft);
+            color: var(--accent-hover);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .btn-new-day:active {
+            transform: scale(0.97);
+        }
+
+        /* Navigation Tabs */
+        .tab-bar {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .tab-btn {
+            height: 44px;
+            background: transparent;
+            color: var(--text-secondary);
+            border: none;
+            border-bottom: 2px solid transparent;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .tab-btn.active {
+            color: var(--accent-hover);
+            border-bottom-color: var(--accent);
+        }
+
+        /* ==========================================================================
+       MAIN CONTENT & CARDS
+       ========================================================================== */
+        .tab-panel {
+            display: none;
+            padding: 14px;
+        }
+
+        .tab-panel.active {
+            display: block;
+        }
+
+        .card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 700;
+            margin: 0 0 12px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .section-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .field {
+            margin-bottom: 14px;
+        }
+
+        .field:last-child {
+            margin-bottom: 0;
+        }
+
+        .input,
+        .textarea,
+        .select {
+            width: 100%;
+            min-height: var(--touch-min);
+            background: var(--bg-input);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .input:focus,
+        .textarea:focus,
+        .select:focus {
+            border-color: var(--border-focus);
+        }
+
+        .textarea {
+            min-height: 78px;
+            resize: vertical;
+        }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .row-cost {
+            display: grid;
+            grid-template-columns: 1.6fr 1fr;
+            gap: 10px;
+        }
+
+        .row-timestamp {
+            display: flex;
+            gap: 8px;
+            align-items: stretch;
+        }
+
+        .row-timestamp .input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        /* ==========================================================================
+       PILLS, CHIPS & TOGGLES
+       ========================================================================== */
+        .pill-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .pill {
+            min-height: 40px;
+            padding: 8px 13px;
+            border-radius: var(--radius-pill);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: all 0.12s ease;
+            user-select: none;
+        }
+
+        .pill:active {
+            transform: scale(0.96);
+        }
+
+        .pill.selected {
+            background: var(--accent-soft);
+            color: var(--accent-hover);
+            border-color: var(--accent);
+        }
+
+        /* Color-coded Verdicts */
+        .pill.verdict-must.selected {
+            background: var(--emerald-soft);
+            color: #34d399;
+            border-color: var(--emerald);
+        }
+
+        .pill.verdict-worth.selected {
+            background: var(--sky-soft);
+            color: #7dd3fc;
+            border-color: var(--sky);
+        }
+
+        .pill.verdict-skip.selected {
+            background: var(--rose-soft);
+            color: #fb7185;
+            border-color: var(--rose);
+        }
+
+        /* Rating 1-5 */
+        .rating-group {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        .rating-btn {
+            height: var(--touch-min);
+            border-radius: var(--radius-md);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .rating-btn.selected {
+            background: var(--accent);
+            color: #111419;
+            border-color: var(--accent);
+        }
+
+        /* Collapsible Details */
+        details.collapsible {
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            margin-bottom: 14px;
+        }
+
+        details.collapsible summary {
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 28px;
+        }
+
+        details.collapsible summary::-webkit-details-marker {
+            display: none;
+        }
+
+        details.collapsible[open] summary {
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .chevron {
+            transition: transform 0.2s ease;
+        }
+
+        details[open] .chevron {
+            transform: rotate(180deg);
+        }
+
+        /* Toggle Switch */
+        .switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: var(--touch-min);
+            margin-bottom: 12px;
+        }
+
+        .switch-label {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .switch-sub {
+            display: block;
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 28px;
+            flex-shrink: 0;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            transition: 0.2s;
+            border-radius: 999px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: var(--text-secondary);
+            transition: 0.2s;
+            border-radius: 50%;
+        }
+
+        .switch input:checked+.slider {
+            background-color: var(--emerald-soft);
+            border-color: var(--emerald);
+        }
+
+        .switch input:checked+.slider:before {
+            transform: translateX(22px);
+            background-color: var(--emerald);
+        }
+
+        /* ==========================================================================
+       BUTTONS
+       ========================================================================== */
+        .btn {
+            min-height: 46px;
+            padding: 10px 16px;
+            border-radius: var(--radius-md);
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: transform 0.1s ease, opacity 0.15s ease;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-block {
+            width: 100%;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #111419;
+        }
+
+        .btn-secondary {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            border-color: var(--border-subtle);
+        }
+
+        .btn-emerald {
+            background: var(--emerald);
+            color: #06281e;
+        }
+
+        .btn-danger {
+            background: var(--rose-soft);
+            color: #fb7185;
+            border-color: rgba(244, 63, 94, 0.4);
+        }
+
+        .btn-sm {
+            min-height: 36px;
+            padding: 6px 12px;
+            font-size: 13px;
+            border-radius: var(--radius-sm);
+        }
+
+        .action-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-row .btn {
+            flex: 1;
+        }
+
+        /* ==========================================================================
+       TIMELINE / LOGGED SPOTS LIST
+       ========================================================================== */
+        .totals-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .total-badge {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-pill);
+            padding: 5px 11px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--accent-hover);
+            font-family: var(--font-mono);
+        }
+
+        .spot-card {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-md);
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+
+        .spot-card.editing {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px var(--accent);
+        }
+
+        .spot-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .spot-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin: 0;
+        }
+
+        .spot-time {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            background: var(--bg-input);
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+
+        .spot-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        .badge {
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-weight: 600;
+            background: var(--bg-input);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .badge-must {
+            background: var(--emerald-soft);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.3);
+        }
+
+        .badge-worth {
+            background: var(--sky-soft);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+
+        .badge-skip {
+            background: var(--rose-soft);
+            color: #fb7185;
+            border-color: rgba(244, 63, 94, 0.3);
+        }
+
+        .badge-cost {
+            color: var(--accent-hover);
+            font-family: var(--font-mono);
+        }
+
+        .spot-note {
+            font-size: 13px;
+            color: var(--text-primary);
+            margin: 0 0 6px 0;
+            white-space: pre-wrap;
+        }
+
+        .spot-tip {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin: 0 0 8px 0;
+        }
+
+        .spot-formats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        .format-tag {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        .spot-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 8px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 24px 12px;
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        /* ==========================================================================
+       JSON PREVIEW, TOAST & CUSTOM MODAL
+       ========================================================================== */
+        pre.json-preview {
+            margin: 0;
+            padding: 12px;
+            background: #090b0e;
+            color: #a7f3d0;
+            border-radius: var(--radius-sm);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            overflow-x: auto;
+            max-height: 360px;
+            line-height: 1.45;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #1f2937;
+            color: #f9fafb;
+            border: 1px solid var(--accent);
+            padding: 10px 18px;
+            border-radius: var(--radius-pill);
+            font-size: 14px;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            z-index: 100;
+            white-space: nowrap;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Custom Modal (Replaces native confirm/alert) */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 90;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-box {
+            width: 100%;
+            max-width: 380px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-lg);
+            padding: 18px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        .modal-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin: 0 0 8px 0;
+        }
+
+        .modal-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin: 0 0 16px 0;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- ==================== STICKY HEADER ==================== -->
+        <header class="app-header">
+            <div class="header-top">
+                <div class="brand">
+                    <span class="brand-dot" aria-hidden="true"></span>
+                    <span>Auto-Vlog Logger</span>
+                </div>
+                <span class="offline-badge">● Offline Ready</span>
+            </div>
+
+            <div class="day-bar">
+                <select id="daySelect" class="day-select" aria-label="Select active day"></select>
+                <button id="btnNewDay" type="button" class="btn-new-day">+ New Day</button>
+            </div>
+
+            <nav class="tab-bar" role="tablist">
+                <button class="tab-btn active" data-tab="log" role="tab" aria-selected="true">Log Spot</button>
+                <button class="tab-btn" data-tab="day" role="tab" aria-selected="false">Day Info</button>
+                <button class="tab-btn" data-tab="export" role="tab" aria-selected="false">Export</button>
+            </nav>
+        </header>
+
+        <!-- ==================== TAB 1: LOG SPOT ==================== -->
+        <main id="tab-log" class="tab-panel active">
+            <section class="card">
+                <h2 class="card-title">
+                    <span id="spotFormTitle">New Spot Entry</span>
+                    <span id="editingIndicator" class="badge hidden"
+                        style="color: var(--accent-hover); border-color: var(--accent);">Editing</span>
+                </h2>
+
+                <form id="spotForm" autocomplete="off">
+                    <!-- Timestamp -->
+                    <div class="field">
+                        <label class="section-label" for="spotTimestamp">Timestamp (Camera Sync)</label>
+                        <div class="row-timestamp">
+                            <input id="spotTimestamp" type="datetime-local" class="input" required />
+                            <button id="btnNow" type="button" class="btn btn-secondary"
+                                style="padding: 0 14px;">Now</button>
+                        </div>
+                    </div>
+
+                    <!-- Spot Name -->
+                    <div class="field">
+                        <label class="section-label" for="spotName">Spot Name</label>
+                        <input id="spotName" type="text" class="input" placeholder="e.g., Gwangjang Market / Onion Cafe"
+                            required />
+                    </div>
+
+                    <!-- Category Pills -->
+                    <div class="field">
+                        <span class="section-label">Category</span>
+                        <div id="categoryPills" class="pill-group"></div>
+                    </div>
+
+                    <!-- Cost & Currency -->
+                    <div class="field">
+                        <div class="row-cost">
+                            <div>
+                                <label class="section-label" for="spotCost">Cost Amount</label>
+                                <input id="spotCost" type="text" inputmode="decimal" class="input" placeholder="0" />
+                            </div>
+                            <div>
+                                <label class="section-label" for="spotCurrency">Currency</label>
+                                <input id="spotCurrency" type="text" maxlength="5" class="input" placeholder="KRW" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Verdict -->
+                    <div class="field">
+                        <span class="section-label">Verdict</span>
+                        <div id="verdictPills" class="pill-group"></div>
+                    </div>
+
+                    <!-- Voiceover Note -->
+                    <div class="field">
+                        <label class="section-label" for="spotNote">Voiceover Note (1–2 Authentic Impressions)</label>
+                        <textarea id="spotNote" class="textarea"
+                            placeholder="What stood out? Taste, vibe, crowd, wait time..."></textarea>
+                    </div>
+
+                    <!-- Practical Tip -->
+                    <div class="field">
+                        <label class="section-label" for="spotTip">Practical Tip</label>
+                        <input id="spotTip" type="text" class="input"
+                            placeholder="e.g., Cash only, arrive before 10:00 AM" />
+                    </div>
+
+                    <!-- Target Format Multi-Select -->
+                    <div class="field">
+                        <span class="section-label">Target Formats</span>
+                        <div id="formatChips" class="pill-group"></div>
+                    </div>
+
+                    <!-- Collapsible Shot Flags -->
+                    <details id="shotFlagsDetails" class="collapsible">
+                        <summary>
+                            <span>Shot Flags (Optional)</span>
+                            <span class="chevron">▾</span>
+                        </summary>
+
+                        <div class="switch-row">
+                            <label class="switch-label" for="flagAmbientTake">
+                                Long Ambient Take (Ch. 2)
+                                <span class="switch-sub">1–5 min steady take for Slow TV</span>
+                            </label>
+                            <label class="switch">
+                                <input id="flagAmbientTake" type="checkbox" />
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="field">
+                            <span class="section-label">Audio Preference</span>
+                            <div id="audioPills" class="pill-group"></div>
+                        </div>
+
+                        <div class="field">
+                            <span class="section-label">Highlight Rating (1–5)</span>
+                            <div id="ratingButtons" class="rating-group"></div>
+                        </div>
+                    </details>
+
+                    <!-- Submit / Cancel -->
+                    <div class="action-row">
+                        <button id="btnCancelEdit" type="button" class="btn btn-secondary hidden">Cancel</button>
+                        <button id="btnSaveSpot" type="submit" class="btn btn-primary">Save Spot</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Logged Spots Today Timeline -->
+            <section class="card">
+                <h2 class="card-title">
+                    <span>Logged Spots Today</span>
+                    <span id="spotCountBadge" class="badge">0</span>
+                </h2>
+                <div id="costTotalsBar" class="totals-bar"></div>
+                <div id="spotsList"></div>
+            </section>
+        </main>
+
+        <!-- ==================== TAB 2: DAY INFO ==================== -->
+        <section id="tab-day" class="tab-panel">
+            <div class="card">
+                <h2 class="card-title">
+                    <span>Day Metadata (Level 1)</span>
+                    <span class="badge" style="color: var(--emerald);">Auto-saved</span>
+                </h2>
+
+                <div class="row-2 field">
+                    <div>
+                        <label class="section-label" for="dayDate">Date</label>
+                        <input id="dayDate" type="date" class="input" />
+                    </div>
+                    <div>
+                        <label class="section-label" for="dayIndex">Day Index</label>
+                        <input id="dayIndex" type="number" min="1" step="1" class="input" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="section-label" for="dayCityPreset">City Preset</label>
+                    <select id="dayCityPreset" class="select">
+                        <option value="Seoul">Seoul (KRW)</option>
+                        <option value="Hong Kong">Hong Kong (HKD)</option>
+                        <option value="Taipei">Taipei (TWD)</option>
+                        <option value="Hanoi">Hanoi (VND)</option>
+                        <option value="Istanbul">Istanbul (TRY)</option>
+                        <option value="Custom">Custom City...</option>
+                    </select>
+                </div>
+
+                <!-- Custom City Inputs -->
+                <div id="customCityFields" class="row-2 field hidden">
+                    <div>
+                        <label class="section-label" for="customCityName">Custom City Name</label>
+                        <input id="customCityName" type="text" class="input" placeholder="e.g., Tokyo" />
+                    </div>
+                    <div>
+                        <label class="section-label" for="customCurrencyCode">Currency (3-letter)</label>
+                        <input id="customCurrencyCode" type="text" maxlength="5" class="input" placeholder="JPY" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="section-label" for="dayCurrency">Active Default Currency</label>
+                    <input id="dayCurrency" type="text" maxlength="5" class="input" readonly style="opacity: 0.8;" />
+                </div>
+
+                <div class="field">
+                    <label class="section-label" for="dayWeatherVibe">Weather &amp; Vibe</label>
+                    <input id="dayWeatherVibe" type="text" class="input"
+                        placeholder="e.g., Crisp sunny morning, rainy neon evening" />
+                </div>
+
+                <div class="field">
+                    <label class="section-label" for="dayHighlight">Day Highlight (Video Hook / Intro)</label>
+                    <textarea id="dayHighlight" class="textarea"
+                        placeholder="The #1 moment or discovery of the day..."></textarea>
+                </div>
+
+                <div class="field">
+                    <label class="section-label" for="dayLowlight">Day Lowlight (Overrated / Skip Note)</label>
+                    <textarea id="dayLowlight" class="textarea"
+                        placeholder="Anything not worth the hype or lessons learned..."></textarea>
+                </div>
+
+                <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
+                    <button id="btnDeleteDay" type="button" class="btn btn-danger btn-block">Delete Current Day</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: EXPORT ==================== -->
+        <section id="tab-export" class="tab-panel">
+            <div class="card">
+                <h2 class="card-title">Export Current Day</h2>
+                <div class="field">
+                    <button id="btnExportDay" type="button" class="btn btn-primary btn-block">Download Day JSON</button>
+                </div>
+                <div class="field">
+                    <button id="btnCopyDay" type="button" class="btn btn-secondary btn-block">Copy Day JSON to
+                        Clipboard</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title">Export By City</h2>
+                <div class="field">
+                    <label class="section-label" for="exportCitySelect">Select City in Trip Data</label>
+                    <select id="exportCitySelect" class="select"></select>
+                </div>
+                <button id="btnExportCity" type="button" class="btn btn-emerald btn-block">Download City JSON (All
+                    Days)</button>
+            </div>
+
+            <div class="card">
+                <h2 class="card-title">Full Trip Backup &amp; Restore</h2>
+                <div class="field">
+                    <button id="btnExportBackup" type="button" class="btn btn-secondary btn-block">Download Full Trip
+                        Backup JSON</button>
+                </div>
+                <div class="field">
+                    <label class="section-label" for="importBackupInput">Import / Restore Backup (.json)</label>
+                    <input id="importBackupInput" type="file" accept=".json,application/json" class="input"
+                        style="padding: 8px;" />
+                </div>
+            </div>
+
+            <details id="jsonPreviewDetails" class="collapsible">
+                <summary>
+                    <span>Live JSON Preview (Current Day)</span>
+                    <span class="chevron">▾</span>
+                </summary>
+                <pre id="jsonPreview" class="json-preview"></pre>
+            </details>
+        </section>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-box">
+            <h3 id="modalTitle" class="modal-title">Confirm Action</h3>
+            <p id="modalText" class="modal-text"></p>
+            <div class="action-row">
+                <button id="modalCancel" type="button" class="btn btn-secondary">Cancel</button>
+                <button id="modalConfirm" type="button" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           AUTO-VLOG METADATA LOGGER — OFFLINE STATE & PIPELINE JSON ENGINE
+           ========================================================================== */
+        (function () {
+            "use strict";
+
+            const STORAGE_KEY = "auto_vlog_metadata_logger_v1";
+            const SCHEMA_VERSION = "1.0";
+
+            const CITY_PRESETS = {
+                "Seoul": "KRW",
+                "Hong Kong": "HKD",
+                "Taipei": "TWD",
+                "Hanoi": "VND",
+                "Istanbul": "TRY"
+            };
+
+            const CATEGORIES = ["Food", "Coffee", "Sight", "Street_Walk", "Transit", "Shopping", "Hotel"];
+            const VERDICTS = [
+                { id: "Must_Do", label: "Must Do", cls: "verdict-must" },
+                { id: "Worth_It", label: "Worth It", cls: "verdict-worth" },
+                { id: "Skip_Overrated", label: "Skip / Overrated", cls: "verdict-skip" }
+            ];
+            const TARGET_FORMATS = ["Main_Itinerary", "Cost_Breakdown", "Fujifilm_PhotoWalk", "Short_Hook", "Ambient_Walk"];
+            const AUDIO_PREFS = ["Keep_Natural", "Voiceover_Over", "Mute_Noisy"];
+
+            // Application State
+            let state = {
+                activeDayId: null,
+                days: []
+            };
+
+            // Form State for Tab 1
+            let formState = {
+                editingSpotId: null,
+                category: "Food",
+                verdict: "Worth_It",
+                target_format: ["Main_Itinerary"],
+                audio_preference: "Voiceover_Over",
+                rating_1_to_5: null
+            };
+
+            let modalCallback = null;
+            let toastTimer = null;
+
+            /* ---------- Utility Helpers ---------- */
+            function uid() {
+                return "id_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+            }
+
+            function getLocalDateString(d = new Date()) {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, "0");
+                const day = String(d.getDate()).padStart(2, "0");
+                return `${y}-${m}-${day}`;
+            }
+
+            function getLocalDateTimeString(d = new Date()) {
+                const datePart = getLocalDateString(d);
+                const hh = String(d.getHours()).padStart(2, "0");
+                const mm = String(d.getMinutes()).padStart(2, "0");
+                return `${datePart}T${hh}:${mm}`;
+            }
+
+            function slugify(str) {
+                return (str || "unknown")
+                    .toLowerCase()
+                    .trim()
+                    .replace(/[^a-z0-9]+/g, "_")
+                    .replace(/^_+|_+$/g, "") || "city";
+            }
+
+            function formatDisplayTime(ts) {
+                if (!ts) return "--:--";
+                const parts = ts.split("T");
+                return parts[1] ? parts[1].slice(0, 5) : ts;
+            }
+
+            function escapeHtml(str) {
+                return String(str || "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+            }
+
+            function showToast(msg) {
+                const el = document.getElementById("toast");
+                el.textContent = msg;
+                el.classList.add("show");
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+            }
+
+            function openModal(title, text, confirmLabel, onConfirm) {
+                document.getElementById("modalTitle").textContent = title;
+                document.getElementById("modalText").textContent = text;
+                document.getElementById("modalConfirm").textContent = confirmLabel || "Confirm";
+                modalCallback = onConfirm;
+                document.getElementById("confirmModal").classList.add("open");
+            }
+
+            function closeModal() {
+                document.getElementById("confirmModal").classList.remove("open");
+                modalCallback = null;
+            }
+
+            /* ---------- Persistence ---------- */
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                } catch (err) {
+                    showToast("Storage full — export backup!");
+                }
+            }
+
+            function createDayObject(index, cityPreset = "Seoul") {
+                const isPreset = Object.prototype.hasOwnProperty.call(CITY_PRESETS, cityPreset);
+                return {
+                    id: uid(),
+                    date: getLocalDateString(),
+                    day_index: index,
+                    city_preset: isPreset ? cityPreset : "Custom",
+                    city: isPreset ? cityPreset : "Custom",
+                    currency: isPreset ? CITY_PRESETS[cityPreset] : "USD",
+                    weather_vibe: "",
+                    day_highlight: "",
+                    day_lowlight: "",
+                    spots: []
+                };
+            }
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) {
+                            state = parsed;
+                            if (!state.days.some(d => d.id === state.activeDayId)) {
+                                state.activeDayId = state.days[0].id;
+                            }
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    // Fallback to fresh state
+                }
+                const firstDay = createDayObject(1, "Seoul");
+                state = { activeDayId: firstDay.id, days: [firstDay] };
+                saveState();
+            }
+
+            function getActiveDay() {
+                return state.days.find(d => d.id === state.activeDayId) || state.days[0];
+            }
+
+            /* ---------- Schema Builders for Pipeline Export ---------- */
+            function buildDayExportPayload(day) {
+                const sortedSpots = [...day.spots]
+                    .sort((a, b) => (a.timestamp || "").localeCompare(b.timestamp || ""))
+                    .map(s => ({
+                        timestamp: s.timestamp,
+                        spot_name: s.spot_name,
+                        category: s.category,
+                        cost_amount: s.cost_amount === "" || s.cost_amount === null ? null : Number(s.cost_amount),
+                        currency: s.currency || day.currency,
+                        verdict: s.verdict,
+                        voiceover_note: s.voiceover_note || "",
+                        practical_tip: s.practical_tip || "",
+                        target_format: Array.isArray(s.target_format) ? s.target_format : [],
+                        shot_flags: {
+                            is_long_ambient_take: Boolean(s.is_long_ambient_take),
+                            audio_preference: s.audio_preference || "Voiceover_Over",
+                            rating_1_to_5: s.rating_1_to_5 ? Number(s.rating_1_to_5) : null
+                        }
+                    }));
+
+                return {
+                    schema_version: SCHEMA_VERSION,
+                    day: {
+                        date: day.date,
+                        day_index: Number(day.day_index),
+                        city: day.city,
+                        currency: day.currency,
+                        weather_vibe: day.weather_vibe || "",
+                        day_highlight: day.day_highlight || "",
+                        day_lowlight: day.day_lowlight || ""
+                    },
+                    spots: sortedSpots
+                };
+            }
+
+            function downloadJson(filename, obj) {
+                const jsonStr = JSON.stringify(obj, null, 2);
+                const blob = new Blob([jsonStr], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+
+            function copyTextToClipboard(text) {
+                // Reliable fallback for iFrames & iOS Safari
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.setAttribute("readonly", "");
+                ta.style.position = "fixed";
+                ta.style.top = "-9999px";
+                document.body.appendChild(ta);
+                ta.select();
+                ta.setSelectionRange(0, text.length);
+                let ok = false;
+                try {
+                    ok = document.execCommand("copy");
+                } catch (e) {
+                    ok = false;
+                }
+                document.body.removeChild(ta);
+
+                if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(
+                        () => showToast("JSON copied to clipboard"),
+                        () => showToast("Copy failed — use Download")
+                    );
+                } else {
+                    showToast(ok ? "JSON copied to clipboard" : "Copy failed — use Download");
+                }
+            }
+
+            /* ---------- UI Rendering ---------- */
+            function renderDaySelector() {
+                const sel = document.getElementById("daySelect");
+                sel.innerHTML = "";
+                state.days.forEach(d => {
+                    const opt = document.createElement("option");
+                    opt.value = d.id;
+                    opt.textContent = `Day ${d.day_index} · ${d.city} (${d.date})`;
+                    if (d.id === state.activeDayId) opt.selected = true;
+                    sel.appendChild(opt);
+                });
+            }
+
+            function renderPillControls() {
+                // Categories
+                const catWrap = document.getElementById("categoryPills");
+                catWrap.innerHTML = CATEGORIES.map(c => `
+          <button type="button" class="pill ${formState.category === c ? "selected" : ""}" data-cat="${c}">
+            ${c.replace("_", " ")}
+          </button>
+        `).join("");
+
+                // Verdicts
+                const verWrap = document.getElementById("verdictPills");
+                verWrap.innerHTML = VERDICTS.map(v => `
+          <button type="button" class="pill ${v.cls} ${formState.verdict === v.id ? "selected" : ""}" data-verdict="${v.id}">
+            ${v.label}
+          </button>
+        `).join("");
+
+                // Target Formats (multi-select)
+                const fmtWrap = document.getElementById("formatChips");
+                fmtWrap.innerHTML = TARGET_FORMATS.map(f => `
+          <button type="button" class="pill ${formState.target_format.includes(f) ? "selected" : ""}" data-format="${f}">
+            ${f.replace(/_/g, " ")}
+          </button>
+        `).join("");
+
+                // Audio Preferences
+                const audWrap = document.getElementById("audioPills");
+                audWrap.innerHTML = AUDIO_PREFS.map(a => `
+          <button type="button" class="pill ${formState.audio_preference === a ? "selected" : ""}" data-audio="${a}">
+            ${a.replace(/_/g, " ")}
+          </button>
+        `).join("");
+
+                // Rating 1-5
+                const ratWrap = document.getElementById("ratingButtons");
+                ratWrap.innerHTML = [1, 2, 3, 4, 5].map(n => `
+          <button type="button" class="rating-btn ${formState.rating_1_to_5 === n ? "selected" : ""}" data-rating="${n}">
+            ${n}
+          </button>
+        `).join("");
+            }
+
+            function resetSpotForm() {
+                const day = getActiveDay();
+                formState.editingSpotId = null;
+                formState.category = "Food";
+                formState.verdict = "Worth_It";
+                formState.target_format = ["Main_Itinerary"];
+                formState.audio_preference = "Voiceover_Over";
+                formState.rating_1_to_5 = null;
+
+                document.getElementById("spotTimestamp").value = getLocalDateTimeString();
+                document.getElementById("spotName").value = "";
+                document.getElementById("spotCost").value = "";
+                document.getElementById("spotCurrency").value = day.currency || "KRW";
+                document.getElementById("spotNote").value = "";
+                document.getElementById("spotTip").value = "";
+                document.getElementById("flagAmbientTake").checked = false;
+                document.getElementById("shotFlagsDetails").open = false;
+
+                document.getElementById("spotFormTitle").textContent = "New Spot Entry";
+                document.getElementById("editingIndicator").classList.add("hidden");
+                document.getElementById("btnSaveSpot").textContent = "Save Spot";
+                document.getElementById("btnCancelEdit").classList.add("hidden");
+
+                renderPillControls();
+            }
+
+            function loadSpotIntoForm(spotId) {
+                const day = getActiveDay();
+                const spot = day.spots.find(s => s.id === spotId);
+                if (!spot) return;
+
+                formState.editingSpotId = spot.id;
+                formState.category = spot.category || "Food";
+                formState.verdict = spot.verdict || "Worth_It";
+                formState.target_format = Array.isArray(spot.target_format) ? [...spot.target_format] : [];
+                formState.audio_preference = spot.audio_preference || "Voiceover_Over";
+                formState.rating_1_to_5 = spot.rating_1_to_5 || null;
+
+                document.getElementById("spotTimestamp").value = spot.timestamp || getLocalDateTimeString();
+                document.getElementById("spotName").value = spot.spot_name || "";
+                document.getElementById("spotCost").value = spot.cost_amount !== null && spot.cost_amount !== undefined ? spot.cost_amount : "";
+                document.getElementById("spotCurrency").value = spot.currency || day.currency;
+                document.getElementById("spotNote").value = spot.voiceover_note || "";
+                document.getElementById("spotTip").value = spot.practical_tip || "";
+                document.getElementById("flagAmbientTake").checked = Boolean(spot.is_long_ambient_take);
+
+                if (spot.is_long_ambient_take || spot.rating_1_to_5 || (spot.audio_preference && spot.audio_preference !== "Voiceover_Over")) {
+                    document.getElementById("shotFlagsDetails").open = true;
+                }
+
+                document.getElementById("spotFormTitle").textContent = "Edit Spot Entry";
+                document.getElementById("editingIndicator").classList.remove("hidden");
+                document.getElementById("btnSaveSpot").textContent = "Update Spot";
+                document.getElementById("btnCancelEdit").classList.remove("hidden");
+
+                renderPillControls();
+                renderSpotsList();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+
+            function renderSpotsList() {
+                const day = getActiveDay();
+                const listEl = document.getElementById("spotsList");
+                const countEl = document.getElementById("spotCountBadge");
+                const totalsEl = document.getElementById("costTotalsBar");
+
+                const sorted = [...day.spots].sort((a, b) => (a.timestamp || "").localeCompare(b.timestamp || ""));
+                countEl.textContent = String(sorted.length);
+
+                // Calculate running totals by currency
+                const totals = {};
+                sorted.forEach(s => {
+                    const val = parseFloat(s.cost_amount);
+                    if (!isNaN(val) && val > 0) {
+                        const cur = (s.currency || day.currency || "USD").toUpperCase();
+                        totals[cur] = (totals[cur] || 0) + val;
+                    }
+                });
+
+                const curKeys = Object.keys(totals);
+                totalsEl.innerHTML = curKeys.length
+                    ? curKeys.map(c => `<span class="total-badge">Total: ${totals[c].toLocaleString(undefined, { maximumFractionDigits: 2 })} ${escapeHtml(c)}</span>`).join("")
+                    : "";
+
+                if (sorted.length === 0) {
+                    listEl.innerHTML = `<div class="empty-state">No spots logged for Day ${day.day_index} yet.</div>`;
+                    return;
+                }
+
+                listEl.innerHTML = sorted.map(s => {
+                    const verdictCls = s.verdict === "Must_Do" ? "badge-must" : (s.verdict === "Skip_Overrated" ? "badge-skip" : "badge-worth");
+                    const verdictText = s.verdict === "Must_Do" ? "Must Do" : (s.verdict === "Skip_Overrated" ? "Skip / Overrated" : "Worth It");
+                    const costHtml = (s.cost_amount !== "" && s.cost_amount !== null && !isNaN(parseFloat(s.cost_amount)))
+                        ? `<span class="badge badge-cost">${Number(s.cost_amount).toLocaleString()} ${escapeHtml(s.currency || day.currency)}</span>`
+                        : "";
+                    const ambientBadge = s.is_long_ambient_take ? `<span class="badge" style="color: var(--emerald);">Ambient Take</span>` : "";
+                    const ratingBadge = s.rating_1_to_5 ? `<span class="badge">★ ${s.rating_1_to_5}/5</span>` : "";
+                    const formatsHtml = (s.target_format || []).map(f => `<span class="format-tag">${escapeHtml(f.replace(/_/g, " "))}</span>`).join("");
+
+                    return `
+            <article class="spot-card ${formState.editingSpotId === s.id ? "editing" : ""}">
+              <div class="spot-header">
+                <h3 class="spot-title">${escapeHtml(s.spot_name)}</h3>
+                <span class="spot-time">${escapeHtml(formatDisplayTime(s.timestamp))}</span>
+              </div>
+              <div class="spot-meta">
+                <span class="badge">${escapeHtml((s.category || "").replace("_", " "))}</span>
+                <span class="badge ${verdictCls}">${verdictText}</span>
+                ${costHtml}
+                ${ambientBadge}
+                ${ratingBadge}
+              </div>
+              ${s.voiceover_note ? `<p class="spot-note">${escapeHtml(s.voiceover_note)}</p>` : ""}
+              ${s.practical_tip ? `<p class="spot-tip">Tip: ${escapeHtml(s.practical_tip)}</p>` : ""}
+              ${formatsHtml ? `<div class="spot-formats">${formatsHtml}</div>` : ""}
+              <div class="spot-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit="${s.id}">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" data-delete="${s.id}">Delete</button>
+              </div>
+            </article>
+          `;
+                }).join("");
+            }
+
+            function renderDayInfoTab() {
+                const day = getActiveDay();
+                document.getElementById("dayDate").value = day.date || getLocalDateString();
+                document.getElementById("dayIndex").value = day.day_index || 1;
+                document.getElementById("dayCityPreset").value = day.city_preset || "Seoul";
+                document.getElementById("dayCurrency").value = day.currency || "KRW";
+                document.getElementById("dayWeatherVibe").value = day.weather_vibe || "";
+                document.getElementById("dayHighlight").value = day.day_highlight || "";
+                document.getElementById("dayLowlight").value = day.day_lowlight || "";
+
+                const customWrap = document.getElementById("customCityFields");
+                if (day.city_preset === "Custom") {
+                    customWrap.classList.remove("hidden");
+                    document.getElementById("customCityName").value = day.city === "Custom" ? "" : day.city;
+                    document.getElementById("customCurrencyCode").value = day.currency || "";
+                } else {
+                    customWrap.classList.add("hidden");
+                }
+            }
+
+            function renderExportTab() {
+                const day = getActiveDay();
+                const payload = buildDayExportPayload(day);
+                document.getElementById("jsonPreview").textContent = JSON.stringify(payload, null, 2);
+
+                // Populate cities present in data
+                const citySel = document.getElementById("exportCitySelect");
+                const uniqueCities = [...new Set(state.days.map(d => d.city).filter(Boolean))];
+                citySel.innerHTML = uniqueCities.map(c => {
+                    const count = state.days.filter(d => d.city === c).length;
+                    return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${count} day${count > 1 ? "s" : ""})</option>`;
+                }).join("");
+            }
+
+            function renderAll() {
+                renderDaySelector();
+                renderSpotsList();
+                renderDayInfoTab();
+                renderExportTab();
+            }
+
+            /* ---------- Event Wiring ---------- */
+            function bindEvents() {
+                // Tab Switching
+                document.querySelectorAll(".tab-btn").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        const target = btn.dataset.tab;
+                        document.querySelectorAll(".tab-btn").forEach(b => {
+                            b.classList.toggle("active", b === btn);
+                            b.setAttribute("aria-selected", b === btn ? "true" : "false");
+                        });
+                        document.querySelectorAll(".tab-panel").forEach(p => {
+                            p.classList.toggle("active", p.id === "tab-" + target);
+                        });
+                        if (target === "export") renderExportTab();
+                        if (target === "day") renderDayInfoTab();
+                    });
+                });
+
+                // Day Selector Change
+                document.getElementById("daySelect").addEventListener("change", (e) => {
+                    state.activeDayId = e.target.value;
+                    saveState();
+                    resetSpotForm();
+                    renderAll();
+                });
+
+                // + New Day Button
+                document.getElementById("btnNewDay").addEventListener("click", () => {
+                    const current = getActiveDay();
+                    const maxIndex = state.days.reduce((max, d) => Math.max(max, Number(d.day_index) || 0), 0);
+                    const newDay = createDayObject(maxIndex + 1, current ? current.city_preset : "Seoul");
+                    if (current && current.city_preset === "Custom") {
+                        newDay.city = current.city;
+                        newDay.currency = current.currency;
+                    }
+                    state.days.push(newDay);
+                    state.activeDayId = newDay.id;
+                    saveState();
+                    resetSpotForm();
+                    renderAll();
+                    showToast(`Created Day ${newDay.day_index} (${newDay.city})`);
+                });
+
+                // Refresh Timestamp Now
+                document.getElementById("btnNow").addEventListener("click", () => {
+                    document.getElementById("spotTimestamp").value = getLocalDateTimeString();
+                    showToast("Timestamp updated to now");
+                });
+
+                // Pill Delegations
+                document.getElementById("categoryPills").addEventListener("click", (e) => {
+                    const btn = e.target.closest("[data-cat]");
+                    if (!btn) return;
+                    formState.category = btn.dataset.cat;
+                    renderPillControls();
+                });
+
+                document.getElementById("verdictPills").addEventListener("click", (e) => {
+                    const btn = e.target.closest("[data-verdict]");
+                    if (!btn) return;
+                    formState.verdict = btn.dataset.verdict;
+                    renderPillControls();
+                });
+
+                document.getElementById("formatChips").addEventListener("click", (e) => {
+                    const btn = e.target.closest("[data-format]");
+                    if (!btn) return;
+                    const fmt = btn.dataset.format;
+                    if (formState.target_format.includes(fmt)) {
+                        formState.target_format = formState.target_format.filter(f => f !== fmt);
+                    } else {
+                        formState.target_format.push(fmt);
+                    }
+                    renderPillControls();
+                });
+
+                document.getElementById("audioPills").addEventListener("click", (e) => {
+                    const btn = e.target.closest("[data-audio]");
+                    if (!btn) return;
+                    formState.audio_preference = btn.dataset.audio;
+                    renderPillControls();
+                });
+
+                document.getElementById("ratingButtons").addEventListener("click", (e) => {
+                    const btn = e.target.closest("[data-rating]");
+                    if (!btn) return;
+                    const val = Number(btn.dataset.rating);
+                    formState.rating_1_to_5 = formState.rating_1_to_5 === val ? null : val;
+                    renderPillControls();
+                });
+
+                // Save / Update Spot Form
+                document.getElementById("spotForm").addEventListener("submit", (e) => {
+                    e.preventDefault();
+                    const day = getActiveDay();
+                    const spotName = document.getElementById("spotName").value.trim();
+                    if (!spotName) {
+                        showToast("Please enter a Spot Name");
+                        return;
+                    }
+
+                    const rawCost = document.getElementById("spotCost").value.trim().replace(",", ".");
+                    const parsedCost = rawCost === "" ? null : (isNaN(parseFloat(rawCost)) ? null : parseFloat(rawCost));
+
+                    const spotData = {
+                        id: formState.editingSpotId || uid(),
+                        timestamp: document.getElementById("spotTimestamp").value || getLocalDateTimeString(),
+                        spot_name: spotName,
+                        category: formState.category,
+                        cost_amount: parsedCost,
+                        currency: (document.getElementById("spotCurrency").value.trim() || day.currency || "KRW").toUpperCase(),
+                        verdict: formState.verdict,
+                        voiceover_note: document.getElementById("spotNote").value.trim(),
+                        practical_tip: document.getElementById("spotTip").value.trim(),
+                        target_format: [...formState.target_format],
+                        is_long_ambient_take: document.getElementById("flagAmbientTake").checked,
+                        audio_preference: formState.audio_preference,
+                        rating_1_to_5: formState.rating_1_to_5
+                    };
+
+                    if (formState.editingSpotId) {
+                        const idx = day.spots.findIndex(s => s.id === formState.editingSpotId);
+                        if (idx !== -1) day.spots[idx] = spotData;
+                        showToast("Spot updated");
+                    } else {
+                        day.spots.push(spotData);
+                        showToast("Spot saved");
+                    }
+
+                    saveState();
+                    resetSpotForm();
+                    renderSpotsList();
+                    renderExportTab();
+                });
+
+                // Cancel Edit
+                document.getElementById("btnCancelEdit").addEventListener("click", () => {
+                    resetSpotForm();
+                    renderSpotsList();
+                });
+
+                // Edit / Delete Spot Buttons
+                document.getElementById("spotsList").addEventListener("click", (e) => {
+                    const editBtn = e.target.closest("[data-edit]");
+                    if (editBtn) {
+                        loadSpotIntoForm(editBtn.dataset.edit);
+                        return;
+                    }
+                    const delBtn = e.target.closest("[data-delete]");
+                    if (delBtn) {
+                        const spotId = delBtn.dataset.delete;
+                        openModal("Delete Spot?", "Remove this spot from today's log?", "Delete", () => {
+                            const day = getActiveDay();
+                            day.spots = day.spots.filter(s => s.id !== spotId);
+                            if (formState.editingSpotId === spotId) resetSpotForm();
+                            saveState();
+                            renderSpotsList();
+                            renderExportTab();
+                            showToast("Spot deleted");
+                        });
+                    }
+                });
+
+                // Day Info Auto-Save Inputs
+                function handleDayInfoChange() {
+                    const day = getActiveDay();
+                    day.date = document.getElementById("dayDate").value || getLocalDateString();
+                    day.day_index = Math.max(1, parseInt(document.getElementById("dayIndex").value, 10) || 1);
+
+                    const preset = document.getElementById("dayCityPreset").value;
+                    day.city_preset = preset;
+                    if (preset === "Custom") {
+                        document.getElementById("customCityFields").classList.remove("hidden");
+                        const cName = document.getElementById("customCityName").value.trim();
+                        const cCur = document.getElementById("customCurrencyCode").value.trim().toUpperCase();
+                        day.city = cName || "Custom";
+                        day.currency = cCur || "USD";
+                    } else {
+                        document.getElementById("customCityFields").classList.add("hidden");
+                        day.city = preset;
+                        day.currency = CITY_PRESETS[preset];
+                    }
+
+                    document.getElementById("dayCurrency").value = day.currency;
+                    if (!formState.editingSpotId) {
+                        document.getElementById("spotCurrency").value = day.currency;
+                    }
+
+                    day.weather_vibe = document.getElementById("dayWeatherVibe").value;
+                    day.day_highlight = document.getElementById("dayHighlight").value;
+                    day.day_lowlight = document.getElementById("dayLowlight").value;
+
+                    saveState();
+                    renderDaySelector();
+                    renderExportTab();
+                }
+
+                ["dayDate", "dayIndex", "dayCityPreset", "customCityName", "customCurrencyCode", "dayWeatherVibe", "dayHighlight", "dayLowlight"]
+                    .forEach(id => {
+                        document.getElementById(id).addEventListener("input", handleDayInfoChange);
+                        document.getElementById(id).addEventListener("change", handleDayInfoChange);
+                    });
+
+                // Delete Day
+                document.getElementById("btnDeleteDay").addEventListener("click", () => {
+                    const day = getActiveDay();
+                    openModal(
+                        `Delete Day ${day.day_index} (${day.city})?`,
+                        "This will permanently remove this day and all of its logged spots.",
+                        "Delete Day",
+                        () => {
+                            state.days = state.days.filter(d => d.id !== day.id);
+                            if (state.days.length === 0) {
+                                const fresh = createDayObject(1, "Seoul");
+                                state.days.push(fresh);
+                            }
+                            state.activeDayId = state.days[0].id;
+                            saveState();
+                            resetSpotForm();
+                            renderAll();
+                            showToast("Day deleted");
+                        }
+                    );
+                });
+
+                // Export Current Day
+                document.getElementById("btnExportDay").addEventListener("click", () => {
+                    const day = getActiveDay();
+                    const filename = `${day.date}_${slugify(day.city)}_day${day.day_index}.json`;
+                    downloadJson(filename, buildDayExportPayload(day));
+                    showToast(`Exported ${filename}`);
+                });
+
+                // Copy Current Day JSON
+                document.getElementById("btnCopyDay").addEventListener("click", () => {
+                    const day = getActiveDay();
+                    copyTextToClipboard(JSON.stringify(buildDayExportPayload(day), null, 2));
+                });
+
+                // Export By City
+                document.getElementById("btnExportCity").addEventListener("click", () => {
+                    const city = document.getElementById("exportCitySelect").value;
+                    if (!city) return;
+                    const matchingDays = state.days
+                        .filter(d => d.city === city)
+                        .sort((a, b) => (a.day_index || 0) - (b.day_index || 0))
+                        .map(buildDayExportPayload);
+
+                    const filename = `${slugify(city)}_all_days.json`;
+                    downloadJson(filename, {
+                        schema_version: SCHEMA_VERSION,
+                        city: city,
+                        total_days: matchingDays.length,
+                        days: matchingDays
+                    });
+                    showToast(`Exported ${filename}`);
+                });
+
+                // Export Full Backup
+                document.getElementById("btnExportBackup").addEventListener("click", () => {
+                    const filename = `auto_vlog_backup_${getLocalDateString()}.json`;
+                    downloadJson(filename, {
+                        schema_version: SCHEMA_VERSION,
+                        exported_at: new Date().toISOString(),
+                        state: state
+                    });
+                    showToast(`Exported ${filename}`);
+                });
+
+                // Import / Restore Backup
+                document.getElementById("importBackupInput").addEventListener("change", (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        try {
+                            const parsed = JSON.parse(reader.result);
+                            const importedState = parsed.state && Array.isArray(parsed.state.days) ? parsed.state : null;
+                            if (!importedState || importedState.days.length === 0) {
+                                showToast("Invalid backup JSON file");
+                                return;
+                            }
+                            openModal(
+                                "Restore Backup?",
+                                `Replace current data with ${importedState.days.length} day(s) from this backup?`,
+                                "Restore",
+                                () => {
+                                    state = importedState;
+                                    if (!state.days.some(d => d.id === state.activeDayId)) {
+                                        state.activeDayId = state.days[0].id;
+                                    }
+                                    saveState();
+                                    resetSpotForm();
+                                    renderAll();
+                                    showToast("Backup restored successfully");
+                                }
+                            );
+                        } catch (err) {
+                            showToast("Could not read JSON file");
+                        } finally {
+                            e.target.value = "";
+                        }
+                    };
+                    reader.readAsText(file);
+                });
+
+                // Modal Controls
+                document.getElementById("modalCancel").addEventListener("click", closeModal);
+                document.getElementById("modalConfirm").addEventListener("click", () => {
+                    const cb = modalCallback;
+                    closeModal();
+                    if (typeof cb === "function") cb();
+                });
+                document.getElementById("confirmModal").addEventListener("click", (e) => {
+                    if (e.target.id === "confirmModal") closeModal();
+                });
+            }
+
+            /* ---------- Init ---------- */
+            loadState();
+            bindEvents();
+            resetSpotForm();
+            renderAll();
+        })();
+    </script>
+</body>
+
+</html>
